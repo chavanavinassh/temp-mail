@@ -1,0 +1,20 @@
+.tempmail-shield-anchor {
+  position: relative;
+}
+
+.tempmail-toast-banner {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 2147483647;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(11, 15, 25, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(12px);
+}

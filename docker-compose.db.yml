@@ -1,0 +1,90 @@
+name: tempmail-db
+
+services:
+
+  # =========================================================================
+  # PostgreSQL 16 — Primary Database (Loopback-only on host; internal on tempmail_net)
+  # =========================================================================
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tempmail}
+      POSTGRES_USER: ${POSTGRES_USER:-tempmail_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tempmail_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tempmail_user} -d ${POSTGRES_DB:-tempmail}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  # =========================================================================
+  # Redis 7 — Cache & Queue Broker (Loopback-only on host)
+  # =========================================================================
+  redis:
+    image: redis:7-alpine
+    restart: always
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-tempmail_redis_pass}
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-tempmail_redis_pass}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  # =========================================================================
+  # MinIO — S3-compatible Object Storage (Loopback-only on host)
+  # =========================================================================
+  minio:
+    image: minio/minio:latest
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API (local / SSH tunnel only)
+      - "127.0.0.1:9001:9001"   # MinIO Console (local / SSH tunnel only)
+
+  # =========================================================================
+  # Adminer — Optional DB Management UI (`docker compose -f docker-compose.db.yml --profile debug up -d`)
+  # =========================================================================
+  adminer:
+    image: adminer:latest
+    profiles: ["debug"]
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+networks:
+  default:
+    name: tempmail_net

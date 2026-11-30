@@ -1,0 +1,12 @@
+{
+  "name": "@tempmail/sdk",
+  "version": "1.0.0",
+  "description": "Official JavaScript/TypeScript & Playwright/Cypress CI SDK for TempMail Receive-Only Platform",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "keywords": ["tempmail", "disposable-email", "playwright", "cypress", "otp", "ci"],
+  "license": "MIT"
+}

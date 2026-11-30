@@ -1,0 +1,38 @@
+name: tempmail-frontend
+
+services:
+
+  # =========================================================================
+  # Frontend — Production Static React SPA (Nginx on internal :80)
+  # =========================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: prod
+    restart: always
+    expose:
+      - "80"
+
+  # =========================================================================
+  # Nginx — Public Reverse Proxy, WebSocket Terminator & /internal/ Blocker
+  # =========================================================================
+  nginx:
+    image: nginx:1.27-alpine
+    restart: always
+    volumes:
+      - ./infra/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - certbot_www:/var/www/certbot:ro
+    depends_on:
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+
+volumes:
+  certbot_www:
+
+networks:
+  default:
+    name: tempmail_net
+    external: true

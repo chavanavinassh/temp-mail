@@ -1,0 +1,54 @@
+; =============================================================================
+; DNS Zone File for Receive-Only Disposable Mail Domain: mail.example.com
+; Region: in-1 (Mumbai, India)
+; Architecture: Strict Receive-Only (Zero Outbound Capabilities)
+; Standards: RFC 7208 (SPF), RFC 7489 (DMARC), RFC 8461 (MTA-STS), RFC 8460 (TLSRPT)
+; =============================================================================
+
+$ORIGIN mail.example.com.
+$TTL 3600
+
+; --- SOA Record ---
+@       IN      SOA     ns1.example.com. hostmaster.example.com. (
+                        2026112101 ; Serial: YYYYMMDDNN
+                        7200       ; Refresh (2 hours)
+                        3600       ; Retry (1 hour)
+                        1209600    ; Expire (2 weeks)
+                        300        ; Negative Cache TTL (5 minutes)
+                        )
+
+; --- Name Servers ---
+@       IN      NS      ns1.example.com.
+@       IN      NS      ns2.example.com.
+
+; --- Inbound Mail Routing (MX) ---
+; Directs all incoming email to the Mumbai in-1 edge gateway
+@       IN      MX      10 in-1-mx.mail.example.com.
+
+; --- Host Addresses (A / AAAA) ---
+; Replace 203.0.113.x with actual production public IPs
+@                   IN      A       203.0.113.10
+in-1-mx             IN      A       203.0.113.25
+mta-sts             IN      A       203.0.113.10
+
+; --- Negative SPF (Sender Policy Framework) ---
+; MANDATE: "v=spf1 -all" explicitly declares that NO server worldwide
+; is authorized to send email from @mail.example.com.
+@       IN      TXT     "v=spf1 -all"
+
+; --- Strict DMARC Policy (RFC 7489) ---
+; Enforces complete rejection of any spoofed or unauthorized outbound mail.
+; Subdomain policy also set to reject. Strict DKIM and SPF alignment.
+_dmarc  IN      TXT     "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s; rua=mailto:dmarc-reports@example.com; fo=1"
+
+; --- DKIM Revocation / Null Record ---
+; Declares that no valid DKIM keys exist for this domain.
+*._domainkey IN  TXT     "v=DKIM1; p="
+
+; --- MTA-STS Policy Announcement (RFC 8461) ---
+; Signals receiving MTAs that TLS encryption is strictly mandatory.
+_mta-sts IN     TXT     "v=STSv1; id=2026112101"
+
+; --- SMTP TLS Reporting (RFC 8460) ---
+; Receives aggregate reports on inbound TLS delivery status and failures.
+_smtp._tls IN   TXT     "v=TLSRPTv1; rua=mailto:tls-reports@example.com"

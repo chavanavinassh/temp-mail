@@ -1,0 +1,203 @@
+name: tempmail-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_net
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD}
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_net
+
+  minio:
+    image: minio/minio:latest
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio-access-key}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-minio-secret}
+    volumes:
+      - minio_prod_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_net
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: ../infra/docker/api/Dockerfile
+      target: prod
+    restart: always
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend_net
+      - frontend_net
+    expose:
+      - "8000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker/Dockerfile
+    restart: always
+    env_file: .env
+    command: celery -A workers.celery_app:celery_app worker --loglevel=info -c 4
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - backend_net
+
+  beat:
+    build:
+      context: .
+      dockerfile: infra/docker/worker/Dockerfile
+    restart: always
+    env_file: .env
+    command: celery -A workers.celery_app:celery_app beat --loglevel=info --scheduler celery.beat:PersistentScheduler
+    volumes:
+      - beat_prod_data:/var/run/celery
+    depends_on:
+      - worker
+    networks:
+      - backend_net
+
+  postfix:
+    build:
+      context: ./infra/docker/postfix
+    restart: always
+    env_file: .env
+    environment:
+      POSTFIX_MYHOSTNAME: ${POSTFIX_MYHOSTNAME}
+      POSTFIX_MYDOMAIN: ${POSTFIX_MYDOMAIN}
+      RECIPIENT_VALIDATION_URL: ${RECIPIENT_VALIDATION_URL:-http://api:8000/internal/validate-recipient}
+      INTERNAL_DELIVER_URL: ${INTERNAL_DELIVER_URL:-http://api:8000/internal/deliver-email}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - backend_net
+      - smtp_net
+    ports:
+      # Port 25 exposed for inbound SMTP only (outbound 25/465/587 blocked by firewall)
+      - "25:25"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: prod
+    restart: always
+    networks:
+      - frontend_net
+    expose:
+      - "80"
+
+  rspamd:
+    image: rspamd/rspamd:latest
+    restart: always
+    volumes:
+      - rspamd_prod_data:/var/lib/rspamd
+    networks:
+      - backend_net
+    expose:
+      - "11333"
+
+  clamav:
+    image: clamav/clamav:latest
+    restart: always
+    volumes:
+      - clamav_prod_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan /dev/null || exit 0"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - backend_net
+    expose:
+      - "3310"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: always
+    volumes:
+      - ./infra/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - certbot_www:/var/www/certbot:ro
+    depends_on:
+      - api
+      - frontend
+    networks:
+      - frontend_net
+    ports:
+      - "80:80"
+      - "443:443"
+
+networks:
+  backend_net:
+    driver: bridge
+    internal: true
+  frontend_net:
+    driver: bridge
+  smtp_net:
+    driver: bridge
+
+volumes:
+  postgres_prod_data:
+  redis_prod_data:
+  minio_prod_data:
+  beat_prod_data:
+  rspamd_prod_data:
+  clamav_prod_data:
+  certbot_www:

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TempMail Shield</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="tm-header">
+    <div class="tm-brand">
+      <img src="../icons/icon-48.png" alt="TempMail Shield" class="tm-logo" />
+      <div>
+        <div class="tm-title">TempMail Shield</div>
+        <div id="plan-badge" class="tm-badge">Guest Mode</div>
+      </div>
+    </div>
+    <div class="tm-header-actions">
+      <button id="refresh-btn" class="tm-icon-btn" type="button" title="Refresh inbox">↻</button>
+      <button id="toggle-account-btn" class="tm-icon-btn" type="button" title="Account & Settings">⚙</button>
+    </div>
+  </header>
+
+  <main class="tm-main">
+    <section class="tm-card tm-inbox-card">
+      <div class="tm-card-top">
+        <span class="tm-label">Active Disposable Address</span>
+        <span id="inbox-expiry" class="tm-expiry">Active</span>
+      </div>
+      <div id="inbox-select-wrap" class="tm-hidden">
+        <select id="private-inbox-select" class="tm-select"></select>
+      </div>
+      <div class="tm-address-row">
+        <code id="active-address" class="tm-address">Loading inbox...</code>
+        <button id="copy-address-btn" class="tm-btn tm-btn-primary" type="button">Copy</button>
+      </div>
+      <div class="tm-btn-row">
+        <button id="new-inbox-btn" class="tm-btn tm-btn-secondary" type="button">New</button>
+        <button id="mask-alias-btn" class="tm-btn tm-btn-secondary" type="button">+Mask</button>
+        <button id="extend-inbox-btn" class="tm-btn tm-btn-secondary" type="button">+10 Min</button>
+        <button id="open-web-btn" class="tm-btn tm-btn-secondary" type="button">Dashboard</button>
+      </div>
+    </section>
+
+    <section id="otp-banner" class="tm-card tm-otp-card tm-hidden">
+      <div>
+        <div id="otp-service" class="tm-otp-service">Verification OTP</div>
+        <div id="otp-code" class="tm-otp-code">000000</div>
+      </div>
+      <button id="copy-otp-btn" class="tm-btn tm-btn-primary" type="button">Copy OTP</button>
+    </section>
+
+    <section id="account-panel" class="tm-card tm-hidden">
+      <div id="signed-out-view">
+        <div class="tm-label">Sync Personal / Plus Family / Pro Account</div>
+        <input id="login-email" class="tm-input" type="email" placeholder="account@email.com" />
+        <input id="login-password" class="tm-input" type="password" placeholder="Password" />
+        <button id="login-submit-btn" class="tm-btn tm-btn-primary tm-full" type="button">Sign In &amp; Sync</button>
+      </div>
+      <div id="signed-in-view" class="tm-hidden">
+        <div class="tm-label">Account Custom / Clean Inbox</div>
+        <input id="create-alias-input" class="tm-input" type="text" placeholder="custom-handle (optional)" />
+        <select id="create-domain-select" class="tm-select"></select>
+        <div class="tm-btn-row">
+          <button id="create-private-btn" class="tm-btn tm-btn-primary" type="button">Create Private</button>
+          <button id="logout-btn" class="tm-btn tm-btn-secondary" type="button">Sign Out</button>
+        </div>
+      </div>
+      <div class="tm-settings-divider">
+        <label class="tm-label" for="api-base-input">API Base URL</label>
+        <div class="tm-btn-row">
+          <input id="api-base-input" class="tm-input tm-no-margin" type="url" />
+          <button id="save-api-btn" class="tm-btn tm-btn-secondary" type="button">Save</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="tm-card">
+      <div class="tm-card-top">
+        <span class="tm-label">Recent Inbox Messages</span>
+        <span id="msg-count" class="tm-count">0</span>
+      </div>
+      <ul id="messages-list" class="tm-msg-list"></ul>
+    </section>
+
+    <div id="status-bar" class="tm-status" role="status"></div>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

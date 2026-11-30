@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "TempMail Shield — Disposable Inbox & Smart OTP",
+  "version": "1.0.0",
+  "description": "1-click disposable email autofill on signup forms, instant Smart OTP capture, clean subdomains, and privacy inbox sync.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "TempMail Shield — Instant Inbox & OTP",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*.tmpbox.live/*"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/autofill.js"
+      ],
+      "css": [
+        "content/autofill.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

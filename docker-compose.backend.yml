@@ -1,0 +1,106 @@
+name: tempmail-backend
+
+services:
+
+  # =========================================================================
+  # API — FastAPI Production Backend (Internal :8000, proxied by Nginx)
+  # =========================================================================
+  api:
+    build:
+      context: ./backend
+      dockerfile: ../infra/docker/api/Dockerfile
+      target: prod
+    restart: always
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tempmail_user}:${POSTGRES_PASSWORD:-tempmail_password}@db:5432/${POSTGRES_DB:-tempmail}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/2
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
+    command: >
+      sh -c "python -c 'import time, socket; [time.sleep(1) for _ in range(30) if socket.socket().connect_ex((\"db\", 5432)) != 0]' &&
+             uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2 --no-access-log"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    expose:
+      - "8000"
+
+  # =========================================================================
+  # Worker — Celery email processor
+  # =========================================================================
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker/Dockerfile
+    restart: always
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tempmail_user}:${POSTGRES_PASSWORD:-tempmail_password}@db:5432/${POSTGRES_DB:-tempmail}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/2
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
+    command: >
+      sh -c "python -c 'import time, socket; [time.sleep(1) for _ in range(30) if socket.socket().connect_ex((\"redis\", 6379)) != 0]' &&
+             celery -A workers.celery_app:celery_app worker --loglevel=info -c 4"
+
+  # =========================================================================
+  # Celery Beat — Periodic expiry & cleanup scheduler
+  # =========================================================================
+  beat:
+    build:
+      context: .
+      dockerfile: infra/docker/worker/Dockerfile
+    restart: always
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tempmail_user}:${POSTGRES_PASSWORD:-tempmail_password}@db:5432/${POSTGRES_DB:-tempmail}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-tempmail_redis_pass}@redis:6379/2
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
+    command: >
+      sh -c "python -c 'import time, socket; [time.sleep(1) for _ in range(30) if socket.socket().connect_ex((\"redis\", 6379)) != 0]' &&
+             celery -A workers.celery_app:celery_app beat --loglevel=info --scheduler celery.beat:PersistentScheduler"
+    volumes:
+      - beat_data:/var/run/celery
+
+  # =========================================================================
+  # Postfix — Receive-only SMTP gateway (Port 25)
+  # =========================================================================
+  postfix:
+    build:
+      context: ./infra/docker/postfix
+    restart: always
+    env_file: .env
+    environment:
+      POSTFIX_MYHOSTNAME: ${POSTFIX_MYHOSTNAME:-mx.techrockers.space}
+      POSTFIX_MYDOMAIN: ${POSTFIX_MYDOMAIN:-techrockers.space}
+      RECIPIENT_VALIDATION_URL: ${RECIPIENT_VALIDATION_URL:-http://api:8000/internal/validate-recipient}
+      INTERNAL_DELIVER_URL: ${INTERNAL_DELIVER_URL:-http://api:8000/internal/deliver-email}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Port 25 exposed for inbound SMTP only (outbound 25/465/587 blocked by egress_lockdown.sh)
+      - "25:25"
+
+volumes:
+  beat_data:
+
+networks:
+  default:
+    name: tempmail_net
+    external: true

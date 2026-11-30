@@ -1,0 +1,50 @@
+# Postfix master.cf — Service definitions
+# ========================================
+# SECURITY: Only inbound smtpd on port 25.
+# Submission ports 465 and 587 are NOT listed here (disabled).
+# Outbound port 25 must be blocked at host/network egress firewall.
+
+# ==========================================================================
+# service  type  private  unpriv  chroot  wakeup  maxproc  command + args
+# ==========================================================================
+
+# Inbound SMTP only — port 25
+smtp      inet  n       -       y       -       -       smtpd
+
+# DO NOT add:
+# submission  inet  ...  (port 587 — disabled)
+# smtps       inet  ...  (port 465 — disabled)
+# relay       ...        (no relay service)
+
+# Internal Postfix services
+pickup    unix  n       -       y       60      1       pickup
+cleanup   unix  n       -       y       -       0       cleanup
+qmgr      unix  n       -       n       300     1       qmgr
+tlsmgr    unix  -       -       y       1000?   1       tlsmgr
+rewrite   unix  -       -       y       -       -       trivial-rewrite
+bounce    unix  -       -       y       -       0       bounce
+defer     unix  -       -       y       -       0       bounce
+trace     unix  -       -       y       -       0       bounce
+verify    unix  -       -       y       -       1       verify
+flush     unix  n       -       y       1000?   0       flush
+proxymap  unix  -       -       n       -       -       proxymap
+proxywrite unix -       -       n       -       1       proxymap
+smtp      unix  -       -       y       -       -       smtp
+relay     unix  -       -       y       -       -       smtp
+showq     unix  n       -       y       -       -       showq
+error     unix  -       -       y       -       -       error
+retry     unix  -       -       y       -       -       error
+discard   unix  -       -       y       -       -       discard
+local     unix  -       n       n       -       -       local
+virtual   unix  -       n       n       -       -       virtual
+lmtp      unix  -       -       y       -       -       lmtp
+anvil     unix  -       -       y       -       1       anvil
+scache    unix  -       -       y       -       1       scache
+
+# Recipient policy daemon (Python script)
+recipient_policy unix -  n       n       -       0       spawn
+  user=nobody argv=/usr/bin/python3 /usr/local/bin/recipient_validator.py
+
+# Pipe to email processing worker
+tempmail_pipe unix -     n       n       -       -       pipe
+  flags=Rq user=nobody argv=/usr/bin/python3 /usr/local/bin/deliver_to_worker.py ${recipient}

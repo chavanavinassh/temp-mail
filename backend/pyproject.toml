@@ -1,0 +1,28 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+exclude = ["migrations/", ".venv/", "venv/"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "S", "B", "UP", "C4", "RUF"]
+ignore = [
+    "E501",   # line length handled by formatter
+    "S101",   # assert allowed in tests
+    "S104",   # 0.0.0.0 binding inside container
+    "S105",   # token_type false positive
+    "S106",   # hardcoded password false positives in tests
+    "S310",   # urllib in recipient validator
+    "B008",   # FastAPI Depends() in function default
+    "RUF003", # unicode dash in comments
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+ignore_missing_imports = true
+
+[tool.coverage.run]
+omit = ["tests/*", "migrations/*"]
