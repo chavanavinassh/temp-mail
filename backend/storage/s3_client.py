@@ -35,14 +35,15 @@ class S3Client:
             not settings.s3_endpoint_url
             and settings.s3_access_key_id in ("", "minioadmin")
         )
+        is_aws = getattr(settings, "s3_provider", "minio") == "aws"
         kwargs: dict = {
             "aws_access_key_id": settings.s3_access_key_id,
             "aws_secret_access_key": settings.s3_secret_access_key,
             "region_name": settings.s3_region,
             "config": Config(
-                connect_timeout=0.4,
-                read_timeout=1.0,
-                retries={"max_attempts": 1},
+                connect_timeout=5.0 if is_aws else 0.4,
+                read_timeout=30.0 if is_aws else 1.0,
+                retries={"max_attempts": 3 if is_aws else 1},
                 signature_version="s3v4",
             ),
         }
@@ -190,8 +191,11 @@ class S3Client:
         try:
             self._s3.head_bucket(Bucket=self._bucket)
         except ClientError:
-            self._s3.create_bucket(Bucket=self._bucket)
-            logger.info("s3_bucket_created", bucket=self._bucket)
+            create_kwargs: dict = {"Bucket": self._bucket}
+            if settings.s3_region and settings.s3_region != "us-east-1":
+                create_kwargs["CreateBucketConfiguration"] = {"LocationConstraint": settings.s3_region}
+            self._s3.create_bucket(**create_kwargs)
+            logger.info("s3_bucket_created", bucket=self._bucket, region=settings.s3_region)
 
 
 @lru_cache
